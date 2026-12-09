@@ -1054,30 +1054,46 @@ if (isTableFile || !isPhoneFile) {
 
     // ==== 模式1：文件1 vs 文件2 ====
     async function matchMode_FileVsFile(filesA,filesB,matchType){
-      let phonesA=new Set(), allB=[];
+      // 号码键：整行去首尾空白后取第一列（兼容逗号、制表符、分号分隔）
+      const keyOf=line=>{
+        const first=String(line||'').trim().split(/[,\t;]/)[0].trim();
+        return matchType==='fuzzy'?first.slice(0,10):first;
+      };
+
+      // 第一步：文件A先按号码去重，重复行只统计条数
+      let phonesA=new Set(), dupA=0;
       for(const f of filesA){
         const text=await readAsText(f);
-        text.split(/\r?\n/).map(l=>l.trim().split(',')[0]).filter(x=>x).forEach(x=>{
-          phonesA.add(matchType==='fuzzy'?x.slice(0,10):x);
+        text.split(/\r?\n/).map(l=>l.trim()).filter(x=>x).forEach(x=>{
+          const key=keyOf(x);
+          if(!key)return;
+          if(phonesA.has(key)) dupA++;
+          else phonesA.add(key);
         });
       }
+
+      // 第二步：文件B同样先按号码去重，然后才比对；只保留首次出现的原始行
+      let seenB=new Set(), dupB=0;
       for(const f of filesB){
         const text=await readAsText(f);
-        const lines=text.split(/\r?\n/).filter(l=>l.trim());
+        const lines=text.split(/\r?\n/).map(l=>l.replace(/\r$/,'')).filter(l=>l.trim());
         lines.forEach(line=>{
-          const key=matchType==='fuzzy'?line.split(',')[0].slice(0,10):line.split(',')[0];
+          const key=keyOf(line);
+          if(!key){ unmatchedLines.push(line); return; }
+          if(seenB.has(key)){ dupB++; return; }   // 重复行只计数，不重复计入匹配
+          seenB.add(key);
           if(phonesA.has(key)) matchedLines.push(line);
           else unmatchedLines.push(line);
         });
       }
-      document.getElementById('summary').textContent=`[文件模式] 匹配 ${matchedLines.length} 条，未匹配 ${unmatchedLines.length} 条`;
+      document.getElementById('summary').textContent=`[文件模式] 匹配 ${matchedLines.length} 条，未匹配 ${unmatchedLines.length} 条；重复号码只计数（已按号码去重后比对）：文件A ${dupA} 条，文件B ${dupB} 条`;
       document.getElementById('matchedBox').value=matchedLines.join("\n")||"--";
       document.getElementById('unmatchedBox').value=unmatchedLines.join("\n")||"--";
     }
 
     // ==== 模式2：CSV/XLSX vs TXT ====
     async function matchMode_TableVsTxt(filesA,filesB){
-      let phoneSet=new Set(), txtRows=[], duplicateList=[];
+      let phoneSet=new Set(), duplicateList=[];
       // A组文件（售后类）
       for(const file of filesA){
         const ext=file.name.split('.').pop().toLowerCase();
@@ -1123,18 +1139,29 @@ if (isTableFile || !isPhoneFile) {
   }
 }
 }
-      // B组文件（TXT源）
+      // B组文件（TXT源）：先按号码去重，再去比对；输出保留上传时的原始行
+      let seenB=new Set(), dupB=0;
       for(const file of filesB){
         const text=await readAsText(file);
         const delim=detectDelimiter(text.slice(0,2000));
         const parsed=Papa.parse(text,{header:false,delimiter:delim,skipEmptyLines:true});
-        parsed.data.forEach(r=>txtRows.push(r));
+        const rows=parsed.data||[];
+        // 原始行：与解析结果按行序对齐，用于原样输出上传时的格式
+        const rawLines=text.split(/\r?\n/).map(l=>l.replace(/\r$/,'')).filter(l=>l.trim());
+        const alignRaw=rawLines.length===rows.length;
+        rows.forEach((r,idx)=>{
+          const key=cleanPhone(r?.[0]);
+          const line=alignRaw?rawLines[idx]:r.join(delim);
+          if(!key){ unmatchedLines.push(line); return; }
+          if(seenB.has(key)){ dupB++; return; }   // 重复行只计数，不重复计入匹配
+          seenB.add(key);
+          if(phoneSet.has(key)) matchedLines.push(line);
+          else unmatchedLines.push(line);
+        });
       }
 
-      matchedLines=txtRows.filter(r=>phoneSet.has(cleanPhone(r[0]))).map(r=>r.join(","));
-      unmatchedLines=txtRows.filter(r=>!phoneSet.has(cleanPhone(r[0]))).map(r=>r.join(","));
-
-      document.getElementById('summary').textContent=`[表格模式] 匹配 ${matchedLines.length} 条，未匹配 ${unmatchedLines.length} 条，重复手机号 ${duplicateList.length}`;
+      const totalDup=duplicateList.length+dupB;
+      document.getElementById('summary').textContent=`[表格模式] 匹配 ${matchedLines.length} 条，未匹配 ${unmatchedLines.length} 条，重复手机号 ${totalDup} 条（文件A ${duplicateList.length} 条 / 文件B ${dupB} 条；已按号码去重后比对，重复行只计数）`;
       document.getElementById('matchedBox').value=matchedLines.slice(0,2000).join("\n")||"--";
       document.getElementById('unmatchedBox').value=unmatchedLines.slice(0,2000).join("\n")||"--";
     }
