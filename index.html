@@ -497,6 +497,7 @@ div[style*="overflow-x:auto"]{
     <div>账号：<b id="userEmail">--</b>　剩余积分：<b id="creditBalance">--</b></div>
     <div class="account-actions">
       <button id="historyToggle" class="btn small-btn" type="button">积分消费明细</button>
+      <button id="profitToggle" class="btn small-btn" type="button">历史利润</button>
       <button id="filesToggle" class="btn small-btn hidden" type="button">文件档案</button>
       <button id="adminToggle" class="btn small-btn hidden" type="button">管理员后台</button>
       <button id="logoutBtn" class="btn small-btn" type="button">退出登录</button>
@@ -549,6 +550,23 @@ div[style*="overflow-x:auto"]{
     <p id="filesDescription" style="font-size:13px;color:#555">原始文件和处理结果均保存到云端。普通用户只能查看、下载和删除自己的档案；管理员可以查看、下载和删除所有用户的档案。</p>
     <div style="overflow-x:auto"><table class="admin-table"><thead><tr><th>时间</th><th>用户</th><th>档案名称</th><th>原始文件</th><th>处理结果</th><th>操作</th></tr></thead><tbody id="fileRows"><tr><td colspan="6">点击刷新档案</td></tr></tbody></table></div>
     <p id="filesMessage" style="font-size:13px;color:#b45309"></p>
+  </div>
+
+  <div id="profitPanel" class="admin-panel hidden">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+      <h2 style="margin:0">历史利润</h2>
+      <button id="closeProfit" class="btn small-btn" type="button">收起</button>
+    </div>
+    <p style="font-size:13px;color:#555">勾选「是否计算成本」匹配完成后，可自行选择是否把本次利润添加到这里。记录保存在本机浏览器。</p>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:end;margin:10px 0">
+      <label style="font-size:14px">开始日期<input id="profitStart" type="date" style="display:block;padding:8px;border:1px solid #d9e2ef;border-radius:8px"></label>
+      <label style="font-size:14px">结束日期<input id="profitEnd" type="date" style="display:block;padding:8px;border:1px solid #d9e2ef;border-radius:8px"></label>
+      <button id="profitFilterBtn" class="btn small-btn" type="button">查看该时间段</button>
+      <button id="profitDeleteRangeBtn" class="btn small-btn" type="button" style="background:#b42318">删除该时间段利润</button>
+      <button id="profitClearFilterBtn" class="btn small-btn" type="button">查看全部</button>
+    </div>
+    <p id="profitTotal" style="font-weight:bold"></p>
+    <div style="overflow-x:auto"><table class="admin-table"><thead><tr><th>日期</th><th>B总条数</th><th>匹配</th><th>剩余</th><th>单价</th><th>成本</th><th>售价</th><th>总利润</th><th>操作</th></tr></thead><tbody id="profitRows"><tr><td colspan="9">暂无记录</td></tr></tbody></table></div>
   </div>
 
   <div class="tabs">
@@ -671,6 +689,7 @@ div[style*="overflow-x:auto"]{
     <div id="summary" class="summary">
       等待上传文件并开始匹配...
     </div>
+    <button id="addProfitBtn" class="btn hidden" type="button">添加到历史利润</button>
 
     <!-- 匹配结果 -->
     <div class="match-result-grid">
@@ -1161,14 +1180,79 @@ function safeFileName(name){
       if(sale>=0){
         const unitProfit=sale-cost;
         text+=`；利润计算：售价${sale}-成本${cost.toFixed(5)}=${unitProfit.toFixed(5)}，×剩余${remain}条=总利润${(unitProfit*remain).toFixed(2)}`;
+        window.lastProfitRecord={date:new Date().toISOString(),bTotal,matched,remain,per,div,extra,cost,sale,totalProfit:unitProfit*remain};
+        const btn=document.getElementById('addProfitBtn');
+        if(btn){btn.classList.remove('hidden');btn.disabled=false;btn.textContent='添加到历史利润';}
       }
       return text;
     }
 
+    // ==== 历史利润（保存在本机浏览器） ====
+    const PROFIT_KEY='bbjsq_profit_history';
+    function loadProfitHistory(){ try{return JSON.parse(localStorage.getItem(PROFIT_KEY))||[];}catch(e){return [];} }
+    function saveProfitHistory(list){ localStorage.setItem(PROFIT_KEY,JSON.stringify(list)); }
+    function profitInRange(r,start,end){
+      const d=new Date(r.date); const day=d.toISOString().slice(0,10);
+      if(start && day<start) return false;
+      if(end && day>end) return false;
+      return true;
+    }
+    function renderProfitHistory(){
+      const start=document.getElementById('profitStart').value;
+      const end=document.getElementById('profitEnd').value;
+      const list=loadProfitHistory().filter(r=>profitInRange(r,start,end));
+      const body=document.getElementById('profitRows');
+      const total=list.reduce((sum,r)=>sum+(r.totalProfit||0),0);
+      document.getElementById('profitTotal').textContent=
+        (start||end?`该时间段共 ${list.length} 笔，总利润 ${total.toFixed(2)}`:`全部共 ${list.length} 笔，总利润 ${total.toFixed(2)}`);
+      body.innerHTML='';
+      if(!list.length){body.innerHTML='<tr><td colspan="9">暂无记录</td></tr>';return;}
+      list.slice().reverse().forEach(r=>{
+        const tr=document.createElement('tr');
+        const vals=[new Date(r.date).toLocaleString(),r.bTotal,r.matched,r.remain,r.per,(r.cost??0).toFixed(5),r.sale,(r.totalProfit??0).toFixed(2)];
+        vals.forEach(v=>{const td=document.createElement('td');td.textContent=v;tr.appendChild(td);});
+        const td=document.createElement('td');
+        const del=document.createElement('button');del.className='btn small-btn';del.style.background='#b42318';del.textContent='删除';
+        del.addEventListener('click',()=>{
+          if(!confirm('确定删除这条利润记录吗？'))return;
+          saveProfitHistory(loadProfitHistory().filter(x=>x.date!==r.date));
+          renderProfitHistory();
+        });
+        td.appendChild(del);tr.appendChild(td);body.appendChild(tr);
+      });
+    }
+    document.getElementById('profitToggle').addEventListener('click',()=>{
+      const panel=document.getElementById('profitPanel');
+      panel.classList.toggle('hidden');
+      if(!panel.classList.contains('hidden')) renderProfitHistory();
+    });
+    document.getElementById('closeProfit').addEventListener('click',()=>document.getElementById('profitPanel').classList.add('hidden'));
+    document.getElementById('profitFilterBtn').addEventListener('click',renderProfitHistory);
+    document.getElementById('profitClearFilterBtn').addEventListener('click',()=>{
+      document.getElementById('profitStart').value='';document.getElementById('profitEnd').value='';renderProfitHistory();
+    });
+    document.getElementById('profitDeleteRangeBtn').addEventListener('click',()=>{
+      const start=document.getElementById('profitStart').value;
+      const end=document.getElementById('profitEnd').value;
+      if(!start && !end){alert('请先选择要删除的时间段（开始和结束日期）');return;}
+      const list=loadProfitHistory();
+      const hit=list.filter(r=>profitInRange(r,start,end));
+      if(!hit.length){alert('该时间段没有利润记录');return;}
+      if(!confirm(`确定删除 ${start||'最早'} 到 ${end||'最新'} 共 ${hit.length} 笔利润记录吗？此操作不可恢复。`))return;
+      saveProfitHistory(list.filter(r=>!profitInRange(r,start,end)));
+      renderProfitHistory();
+    });
+    document.getElementById('addProfitBtn').addEventListener('click',()=>{
+      if(!window.lastProfitRecord) return;
+      const list=loadProfitHistory(); list.push(window.lastProfitRecord); saveProfitHistory(list);
+      const btn=document.getElementById('addProfitBtn');
+      btn.disabled=true; btn.textContent='已添加到历史利润';
+    });
+
     // ==== 通用匹配逻辑 ====
     async function universalMatch(){
       if(!currentUser){showAuth('请先登录');return;}
-      matchedLines=[];unmatchedLines=[];
+      matchedLines=[];unmatchedLines=[];window.lastProfitRecord=null;document.getElementById('addProfitBtn')?.classList.add('hidden');
       document.getElementById('summary').textContent='正在自动识别文件类型并匹配...';
       document.getElementById('matchedBox').value='';document.getElementById('unmatchedBox').value='';
       const matchType=document.getElementById('matchType').value;
