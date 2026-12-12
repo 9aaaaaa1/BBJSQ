@@ -1201,7 +1201,7 @@ if (isTableFile || !isPhoneFile) {
           else unmatchedLines.push(line);
         });
       }
-      document.getElementById('summary').textContent=`[文件模式] 匹配 ${matchedLines.length} 条，未匹配 ${unmatchedLines.length} 条；重复号码只计数（已按号码去重后比对）：文件A ${dupA} 条，文件B ${dupB} 条`;
+      document.getElementById('summary').textContent=`文件A ${phonesA.size+dupA} 条，文件B ${seenB.size+dupB} 条，匹配了 ${matchedLines.length} 条；A文件剩 ${phonesA.size-matchedLines.length} 条，B文件剩 ${unmatchedLines.length} 条（已先去重再匹配，重复号码：A ${dupA} 条，B ${dupB} 条）`;
       document.getElementById('matchedBox').value=matchedLines.join("\n")||"--";
       document.getElementById('unmatchedBox').value=unmatchedLines.join("\n")||"--";
     }
@@ -1276,7 +1276,7 @@ if (isTableFile || !isPhoneFile) {
       }
 
       const totalDup=duplicateList.length+dupB;
-      document.getElementById('summary').textContent=`[表格模式] 匹配 ${matchedLines.length} 条，未匹配 ${unmatchedLines.length} 条，重复手机号 ${totalDup} 条（文件A ${duplicateList.length} 条 / 文件B ${dupB} 条；已按号码去重后比对，重复行只计数）`;
+      document.getElementById('summary').textContent=`文件A ${phoneSet.size+duplicateList.length} 条，文件B ${seenB.size+dupB} 条，匹配了 ${matchedLines.length} 条；A文件剩 ${phoneSet.size-matchedLines.length} 条，B文件剩 ${unmatchedLines.length} 条（已先去重再匹配，重复号码：A ${duplicateList.length} 条，B ${dupB} 条）`;
       document.getElementById('matchedBox').value=matchedLines.slice(0,2000).join("\n")||"--";
       document.getElementById('unmatchedBox').value=unmatchedLines.slice(0,2000).join("\n")||"--";
     }
