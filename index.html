@@ -1036,6 +1036,14 @@ function safeFileName(name){
       el.classList.add('active');
     }
     function cleanPhone(v){return String(v||'').replace(/\D+/g,'');}
+    // 多参数 JSON 行格式：只取 jid 里的号码参与匹配，其余参数原样保留在输出行里
+    function extractJid(v){
+      const m=String(v||'').match(/"jid"\s*:\s*"?(\d{5,15})/);
+      return m?m[1]:'';
+    }
+    function phoneOfLine(line){
+      return extractJid(line) || cleanPhone(String(line||'').trim().split(/[,	;]/)[0]);
+    }
     function detectDelimiter(text){
       const comma=(text.match(/,/g)||[]).length;
       const tab=(text.match(/\t/g)||[]).length;
@@ -1143,7 +1151,7 @@ const isTableFile = filesA.some(f =>
 const sampleText = await readAsText(filesA[0]);
 const firstLine = sampleText.split(/\r?\n/)[0] || "";
 const firstCell = cleanPhone(firstLine.split(/,|\t|;/)[0] || "");
-const isPhoneFile = /^\d{10,13}$/.test(firstCell);
+const isPhoneFile = /^\d{10,13}$/.test(firstCell) || !!extractJid(firstLine);
 
 if (isTableFile || !isPhoneFile) {
   await matchMode_TableVsTxt(filesA, filesB);
@@ -1161,6 +1169,8 @@ if (isTableFile || !isPhoneFile) {
     async function matchMode_FileVsFile(filesA,filesB,matchType){
       // 号码键：整行去首尾空白后取第一列（兼容逗号、制表符、分号分隔）
       const keyOf=line=>{
+        const jid=extractJid(line);
+        if(jid) return matchType==='fuzzy'?jid.slice(0,10):jid;
         const first=String(line||'').trim().split(/[,\t;]/)[0].trim();
         return matchType==='fuzzy'?first.slice(0,10):first;
       };
@@ -1233,7 +1243,7 @@ if (isTableFile || !isPhoneFile) {
   const startIndex = firstPhone ? 0 : 1;
 
   for(let i = startIndex; i < rows.length; i++){
-    const ph = cleanPhone(rows[i]?.[0]);
+    const ph = extractJid(rows[i]?.join(',')) || cleanPhone(rows[i]?.[0]);
 
     if(ph){
       if(phoneSet.has(ph)){
@@ -1255,7 +1265,7 @@ if (isTableFile || !isPhoneFile) {
         const rawLines=text.split(/\r?\n/).map(l=>l.replace(/\r$/,'')).filter(l=>l.trim());
         const alignRaw=rawLines.length===rows.length;
         rows.forEach((r,idx)=>{
-          const key=cleanPhone(r?.[0]);
+          const key=extractJid(line) || cleanPhone(r?.[0]);
           const line=alignRaw?rawLines[idx]:r.join(delim);
           if(!key){ unmatchedLines.push(line); return; }
           if(seenB.has(key)){ dupB++; return; }   // 重复行只计数，不重复计入匹配
@@ -1422,7 +1432,7 @@ document.getElementById('segmentBtn').addEventListener('click',async()=>{
     const rawTotal=rows.length;
     const seenPhones=new Set(); let dupSegment=0;
     rows=rows.filter(row=>{
-      const phone=cleanPhone(row[0]);
+      const phone=extractJid(row.join(',')) || cleanPhone(row[0]);
       if(!phone) return true;
       if(seenPhones.has(phone)){ dupSegment++; return false; }
       seenPhones.add(phone);
@@ -1439,7 +1449,7 @@ document.getElementById('segmentBtn').addEventListener('click',async()=>{
       const matched=[];
 
       rows.forEach((row,index)=>{
-        const phone=cleanPhone(row[0]);
+        const phone=extractJid(row.join(',')) || cleanPhone(row[0]);
 
         if(phone.startsWith(seg)){
           matched.push({
@@ -1471,7 +1481,7 @@ document.getElementById('segmentBtn').addEventListener('click',async()=>{
 
     segmentResultsData.forEach(item=>{
       rows.forEach((row,index)=>{
-        const phone=cleanPhone(row[0]);
+        const phone=extractJid(row.join(',')) || cleanPhone(row[0]);
         if(phone.startsWith(item.segment)){
           matchedIndexSet.add(index);
         }
