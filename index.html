@@ -557,7 +557,7 @@ div[style*="overflow-x:auto"]{
       <h2 style="margin:0">历史利润</h2>
       <button id="closeProfit" class="btn small-btn" type="button">收起</button>
     </div>
-    <p style="font-size:13px;color:#555">勾选「是否计算成本」匹配完成后，可自行选择是否把本次利润添加到这里。记录保存在本机浏览器。</p>
+    <p style="font-size:13px;color:#555">勾选「是否计算成本」匹配完成后，可自行选择是否把本次利润添加到这里。记录保存在云端，跟账号走。</p>
     <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:end;margin:10px 0">
       <label style="font-size:14px">开始日期<input id="profitStart" type="date" style="display:block;padding:8px;border:1px solid #d9e2ef;border-radius:8px"></label>
       <label style="font-size:14px">结束日期<input id="profitEnd" type="date" style="display:block;padding:8px;border:1px solid #d9e2ef;border-radius:8px"></label>
@@ -1187,35 +1187,51 @@ function safeFileName(name){
       return text;
     }
 
-    // ==== 历史利润（保存在本机浏览器） ====
+    // ==== 历史利润（云端，跟账号走） ====
     const PROFIT_KEY='bbjsq_profit_history';
-    function loadProfitHistory(){ try{return JSON.parse(localStorage.getItem(PROFIT_KEY))||[];}catch(e){return [];} }
-    function saveProfitHistory(list){ localStorage.setItem(PROFIT_KEY,JSON.stringify(list)); }
+    let profitCache=[];
+    async function migrateLocalProfit(){
+      let local=[]; try{local=JSON.parse(localStorage.getItem(PROFIT_KEY))||[];}catch(e){}
+      if(!local.length || !currentUser) return;
+      const rows=local.map(r=>({user_id:currentUser.id,created_at:r.date,b_total:r.bTotal,matched:r.matched,remain:r.remain,unit_price:r.per,rate:r.div,extra:r.extra,cost:r.cost,sale_price:r.sale,total_profit:r.totalProfit}));
+      const {error}=await supabaseClient.from('profit_history').insert(rows);
+      if(!error) localStorage.removeItem(PROFIT_KEY);
+    }
+    async function loadProfitHistory(){
+      if(!currentUser) return [];
+      await migrateLocalProfit();
+      const {data,error}=await supabaseClient.from('profit_history').select('*').order('created_at',{ascending:false}).limit(1000);
+      if(error){alert('历史利润加载失败：'+error.message);return [];}
+      profitCache=data||[];
+      return profitCache;
+    }
     function profitInRange(r,start,end){
-      const d=new Date(r.date); const day=d.toISOString().slice(0,10);
+      const day=new Date(r.created_at).toISOString().slice(0,10);
       if(start && day<start) return false;
       if(end && day>end) return false;
       return true;
     }
-    function renderProfitHistory(){
+    async function renderProfitHistory(){
       const start=document.getElementById('profitStart').value;
       const end=document.getElementById('profitEnd').value;
-      const list=loadProfitHistory().filter(r=>profitInRange(r,start,end));
+      const all=await loadProfitHistory();
+      const list=all.filter(r=>profitInRange(r,start,end));
       const body=document.getElementById('profitRows');
-      const total=list.reduce((sum,r)=>sum+(r.totalProfit||0),0);
+      const total=list.reduce((sum,r)=>sum+Number(r.total_profit||0),0);
       document.getElementById('profitTotal').textContent=
         (start||end?`该时间段共 ${list.length} 笔，总利润 ${total.toFixed(2)}`:`全部共 ${list.length} 笔，总利润 ${total.toFixed(2)}`);
       body.innerHTML='';
       if(!list.length){body.innerHTML='<tr><td colspan="9">暂无记录</td></tr>';return;}
-      list.slice().reverse().forEach(r=>{
+      list.forEach(r=>{
         const tr=document.createElement('tr');
-        const vals=[new Date(r.date).toLocaleString(),r.bTotal,r.matched,r.remain,r.per,(r.cost??0).toFixed(5),r.sale,(r.totalProfit??0).toFixed(2)];
+        const vals=[new Date(r.created_at).toLocaleString(),r.b_total,r.matched,r.remain,r.unit_price,Number(r.cost).toFixed(5),r.sale_price,Number(r.total_profit).toFixed(2)];
         vals.forEach(v=>{const td=document.createElement('td');td.textContent=v;tr.appendChild(td);});
         const td=document.createElement('td');
         const del=document.createElement('button');del.className='btn small-btn';del.style.background='#b42318';del.textContent='删除';
-        del.addEventListener('click',()=>{
+        del.addEventListener('click',async()=>{
           if(!confirm('确定删除这条利润记录吗？'))return;
-          saveProfitHistory(loadProfitHistory().filter(x=>x.date!==r.date));
+          const {error}=await supabaseClient.from('profit_history').delete().eq('id',r.id);
+          if(error){alert('删除失败：'+error.message);return;}
           renderProfitHistory();
         });
         td.appendChild(del);tr.appendChild(td);body.appendChild(tr);
@@ -1231,22 +1247,29 @@ function safeFileName(name){
     document.getElementById('profitClearFilterBtn').addEventListener('click',()=>{
       document.getElementById('profitStart').value='';document.getElementById('profitEnd').value='';renderProfitHistory();
     });
-    document.getElementById('profitDeleteRangeBtn').addEventListener('click',()=>{
+    document.getElementById('profitDeleteRangeBtn').addEventListener('click',async()=>{
       const start=document.getElementById('profitStart').value;
       const end=document.getElementById('profitEnd').value;
       if(!start && !end){alert('请先选择要删除的时间段（开始和结束日期）');return;}
-      const list=loadProfitHistory();
+      const list=await loadProfitHistory();
       const hit=list.filter(r=>profitInRange(r,start,end));
       if(!hit.length){alert('该时间段没有利润记录');return;}
       if(!confirm(`确定删除 ${start||'最早'} 到 ${end||'最新'} 共 ${hit.length} 笔利润记录吗？此操作不可恢复。`))return;
-      saveProfitHistory(list.filter(r=>!profitInRange(r,start,end)));
+      const {error}=await supabaseClient.from('profit_history').delete().in('id',hit.map(r=>r.id));
+      if(error){alert('删除失败：'+error.message);return;}
       renderProfitHistory();
     });
-    document.getElementById('addProfitBtn').addEventListener('click',()=>{
-      if(!window.lastProfitRecord) return;
-      const list=loadProfitHistory(); list.push(window.lastProfitRecord); saveProfitHistory(list);
+    document.getElementById('addProfitBtn').addEventListener('click',async()=>{
+      if(!window.lastProfitRecord || !currentUser) return;
+      const r=window.lastProfitRecord;
       const btn=document.getElementById('addProfitBtn');
-      btn.disabled=true; btn.textContent='已添加到历史利润';
+      btn.disabled=true; btn.textContent='正在添加到云端...';
+      const {error}=await supabaseClient.from('profit_history').insert({
+        user_id:currentUser.id,b_total:r.bTotal,matched:r.matched,remain:r.remain,
+        unit_price:r.per,rate:r.div,extra:r.extra,cost:r.cost,sale_price:r.sale,total_profit:r.totalProfit
+      });
+      if(error){alert('添加到历史利润失败：'+error.message);btn.disabled=false;btn.textContent='添加到历史利润';return;}
+      btn.textContent='已添加到历史利润（云端）';
     });
 
     // ==== 通用匹配逻辑 ====
