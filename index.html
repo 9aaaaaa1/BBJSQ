@@ -1411,12 +1411,23 @@ document.getElementById('segmentBtn').addEventListener('click',async()=>{
       skipEmptyLines:true
     });
 
-    const rows=parsed.data;
+    let rows=parsed.data;
 
     if(!rows.length){
       alert('文件中没有有效数据');
       return;
     }
+
+    // 先按号码去重再筛选：重复号码只保留首次出现的行，重复条数单独统计
+    const rawTotal=rows.length;
+    const seenPhones=new Set(); let dupSegment=0;
+    rows=rows.filter(row=>{
+      const phone=cleanPhone(row[0]);
+      if(!phone) return true;
+      if(seenPhones.has(phone)){ dupSegment++; return false; }
+      seenPhones.add(phone);
+      return true;
+    });
 
     // 一次批量筛选只扣一次积分
     if(!(await chargeCredits('segment')))return;
@@ -1474,7 +1485,7 @@ document.getElementById('segmentBtn').addEventListener('click',async()=>{
     const uniqueMatched=matchedIndexSet.size;
 
     // 更新统计数字
-    document.getElementById('segmentTotal').textContent=rows.length;
+    document.getElementById('segmentTotal').textContent=rawTotal;
     document.getElementById('segmentMatched').textContent=uniqueMatched;
     document.getElementById('segmentRemain').textContent=segmentRemainData.length;
 
@@ -1535,9 +1546,9 @@ document.getElementById('segmentBtn').addEventListener('click',async()=>{
     document.getElementById('downloadRemainBtn').disabled=false;
 
     document.getElementById('segmentInfo').textContent=
-      '筛选完成！共处理 '+rows.length+
-      ' 条号码，筛选 '+segments.length+
-      ' 个号段。各号段独立统计，匹配总数按原始行去重。';
+      '筛选完成！原始共 '+rawTotal+' 条，先去重去掉重复号码 '+dupSegment+
+      ' 条，去重后 '+rows.length+' 条参与筛选，共筛选 '+segments.length+
+      ' 个号段。各号段独立统计。';
 
     // 云端归档：原文件 + 每个号段结果 + 剩余号码
     const archiveOutputs=[];
