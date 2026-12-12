@@ -557,7 +557,7 @@ div[style*="overflow-x:auto"]{
       <h2 style="margin:0">历史利润</h2>
       <button id="closeProfit" class="btn small-btn" type="button">收起</button>
     </div>
-    <p style="font-size:13px;color:#555">勾选「是否计算成本」匹配完成后，可自行选择是否把本次利润添加到这里。记录保存在云端，跟账号走。</p>
+    <p style="font-size:13px;color:#555">勾选「是否计算成本」匹配完成后，可自行选择是否把本次利润添加到这里。</p>
     <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:end;margin:10px 0">
       <label style="font-size:14px">开始日期<input id="profitStart" type="date" style="display:block;padding:8px;border:1px solid #d9e2ef;border-radius:8px"></label>
       <label style="font-size:14px">结束日期<input id="profitEnd" type="date" style="display:block;padding:8px;border:1px solid #d9e2ef;border-radius:8px"></label>
@@ -1276,7 +1276,7 @@ function safeFileName(name){
         unit_price:r.per,rate:r.div,extra:r.extra,cost:r.cost,sale_price:r.sale,total_profit:r.totalProfit
       });
       if(error){alert('添加到历史利润失败：'+error.message);btn.disabled=false;btn.textContent='添加到历史利润';return;}
-      btn.textContent='已添加到历史利润（云端）';
+      btn.textContent='已添加到历史利润';
     });
 
     // ==== 通用匹配逻辑 ====
