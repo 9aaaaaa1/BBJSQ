@@ -626,6 +626,20 @@ div[style*="overflow-x:auto"]{
         <option value="exact">精确匹配</option>
         <option value="fuzzy">模糊匹配（前10位）</option>
       </select>
+      <label style="font-size:14px;display:inline-flex;align-items:center;gap:6px">
+        <input id="costToggle" type="checkbox" style="width:18px;height:18px">是否计算成本
+      </label>
+      <span id="costInputs" class="hidden">
+        <label style="font-size:14px">B单条单价
+          <input id="costPerB" type="number" step="0.01" min="0" value="0.2" style="width:80px;padding:8px;border:1px solid #d9e2ef;border-radius:8px">
+        </label>
+        <label style="font-size:14px">换算除数
+          <input id="costDivisor" type="number" step="0.1" min="0" value="6.6" style="width:80px;padding:8px;border:1px solid #d9e2ef;border-radius:8px">
+        </label>
+        <label style="font-size:14px">每条附加
+          <input id="costExtra" type="number" step="0.01" min="0" value="0.03" style="width:80px;padding:8px;border:1px solid #d9e2ef;border-radius:8px">
+        </label>
+      </span>
 
       <button
         class="match-action-btn match-start-btn"
@@ -1125,6 +1139,23 @@ function safeFileName(name){
 
     let matchedLines=[], unmatchedLines=[];
 
+    // 是否计算成本开关：打开才显示单价填写框
+    document.getElementById('costToggle').addEventListener('change',e=>{
+      document.getElementById('costInputs').classList.toggle('hidden',!e.target.checked);
+    });
+    // 成本计算：B总条数 × B单条单价 ÷ (B总条数 − 匹配条数) ÷ 换算除数 + 每条附加
+    function costSummary(bTotal, matched){
+      if(!document.getElementById('costToggle')?.checked) return '';
+      const per=parseFloat(document.getElementById('costPerB')?.value);
+      const div=parseFloat(document.getElementById('costDivisor')?.value);
+      const extra=parseFloat(document.getElementById('costExtra')?.value);
+      const remain=bTotal-matched;
+      if(!(remain>0) || !(per>=0) || !(div>0) || !(extra>=0)) return '；成本计算：剩余条数为0，无法计算';
+      const step1=bTotal*per/remain;
+      const cost=step1/div+extra;
+      return `；成本计算：${bTotal}×${per}÷(${bTotal}-${matched})=${step1.toFixed(5)}，÷${div}=${(step1/div).toFixed(5)}，+${extra}=${cost.toFixed(5)}`;
+    }
+
     // ==== 通用匹配逻辑 ====
     async function universalMatch(){
       if(!currentUser){showAuth('请先登录');return;}
@@ -1201,7 +1232,7 @@ if (isTableFile || !isPhoneFile) {
           else unmatchedLines.push(line);
         });
       }
-      document.getElementById('summary').textContent=`文件A ${phonesA.size+dupA} 条，文件B ${seenB.size+dupB} 条，匹配了 ${matchedLines.length} 条；A文件剩 ${phonesA.size-matchedLines.length} 条，B文件剩 ${unmatchedLines.length} 条（已先去重再匹配，重复号码：A ${dupA} 条，B ${dupB} 条）`;
+      document.getElementById('summary').textContent=`文件A ${phonesA.size+dupA} 条，文件B ${seenB.size+dupB} 条，匹配了 ${matchedLines.length} 条；A文件剩 ${phonesA.size-matchedLines.length} 条，B文件剩 ${unmatchedLines.length} 条（已先去重再匹配，重复号码：A ${dupA} 条，B ${dupB} 条）`+costSummary(seenB.size+dupB,matchedLines.length);
       document.getElementById('matchedBox').value=matchedLines.join("\n")||"--";
       document.getElementById('unmatchedBox').value=unmatchedLines.join("\n")||"--";
     }
@@ -1276,7 +1307,7 @@ if (isTableFile || !isPhoneFile) {
       }
 
       const totalDup=duplicateList.length+dupB;
-      document.getElementById('summary').textContent=`文件A ${phoneSet.size+duplicateList.length} 条，文件B ${seenB.size+dupB} 条，匹配了 ${matchedLines.length} 条；A文件剩 ${phoneSet.size-matchedLines.length} 条，B文件剩 ${unmatchedLines.length} 条（已先去重再匹配，重复号码：A ${duplicateList.length} 条，B ${dupB} 条）`;
+      document.getElementById('summary').textContent=`文件A ${phoneSet.size+duplicateList.length} 条，文件B ${seenB.size+dupB} 条，匹配了 ${matchedLines.length} 条；A文件剩 ${phoneSet.size-matchedLines.length} 条，B文件剩 ${unmatchedLines.length} 条（已先去重再匹配，重复号码：A ${duplicateList.length} 条，B ${dupB} 条）`+costSummary(seenB.size+dupB,matchedLines.length);
       document.getElementById('matchedBox').value=matchedLines.slice(0,2000).join("\n")||"--";
       document.getElementById('unmatchedBox').value=unmatchedLines.slice(0,2000).join("\n")||"--";
     }
