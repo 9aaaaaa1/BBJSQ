@@ -7,6 +7,7 @@
   <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
   <style>
     body{font-family:sans-serif;max-width:1000px;margin:20px auto;padding:0 15px;}
     h1{margin-bottom:20px;}
@@ -563,7 +564,7 @@ div[style*="overflow-x:auto"]{
       <h2>通用匹配</h2>
       <p class="match-subtitle">
         上传两组号码资料，系统自动识别文件类型并进行数据匹配。
-        支持 TXT、CSV、XLSX 文件以及多文件批量上传。
+        支持 TXT、CSV、XLSX、ZIP 压缩包（包内多个 TXT 自动解压合并）以及多文件批量上传。
       </p>
     </div>
 
@@ -579,7 +580,7 @@ div[style*="overflow-x:auto"]{
         <div class="dropzone" id="dropA">
           📁<br>
           拖拽或点击上传文件A<br>
-          支持 TXT / CSV / XLSX，多文件
+          支持 TXT / CSV / XLSX / ZIP，多文件
         </div>
 
         <input
@@ -587,7 +588,7 @@ div[style*="overflow-x:auto"]{
           id="fileA"
           style="display:none"
           multiple
-          accept=".txt,.csv,.xlsx"
+          accept=".txt,.csv,.xlsx,.zip"
         >
       </div>
 
@@ -600,7 +601,7 @@ div[style*="overflow-x:auto"]{
         <div class="dropzone" id="dropB">
           📁<br>
           拖拽或点击上传文件B<br>
-          支持 TXT / CSV / XLSX，多文件
+          支持 TXT / CSV / XLSX / ZIP，多文件
         </div>
 
         <input
@@ -608,7 +609,7 @@ div[style*="overflow-x:auto"]{
           id="fileB"
           style="display:none"
           multiple
-          accept=".txt,.csv,.xlsx"
+          accept=".txt,.csv,.xlsx,.zip"
         >
       </div>
 
@@ -1049,6 +1050,43 @@ function safeFileName(name){
       });
     }
 
+    // ==== ZIP 压缩包展开（包内 TXT/CSV/XLSX 自动解压合并，匹配规则不变） ====
+    async function expandZipFiles(files){
+      const out=[];
+      for(const f of files){
+        if(!/\.zip$/i.test(f.name)){ out.push(f); continue; }
+        if(typeof JSZip==='undefined') throw new Error('ZIP 解压组件未加载，请刷新页面重试');
+        const zip=await JSZip.loadAsync(await f.arrayBuffer());
+        const entries=Object.values(zip.files)
+          .filter(e=>!e.dir && !e.name.startsWith('__MACOSX/') && !/(^|\/)\./.test(e.name) && /\.(txt|csv|xlsx)$/i.test(e.name))
+          .sort((a,b)=>a.name.localeCompare(b.name,'zh-Hans-CN',{numeric:true}));
+        if(entries.length===0) throw new Error('压缩包 '+f.name+' 里没有 TXT/CSV/XLSX 文件');
+        for(const e of entries){
+          const blob=await e.async('blob');
+          const base=e.name.split('/').pop();
+          out.push(new File([blob],base,{type:blob.type||'text/plain'}));
+        }
+      }
+      return out;
+    }
+    async function countFilesData(files){
+      const expanded=await expandZipFiles(files);
+      let total=0;
+      for(const f of expanded){
+        if(/\.xlsx$/i.test(f.name)){
+          try{
+            const wb=XLSX.read(await f.arrayBuffer(),{type:'array'});
+            const json=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1});
+            total+=json.filter(r=>r&&r.some(c=>String(c??'').trim()!=='')).length;
+          }catch(e){}
+        }else{
+          const text=await readAsText(f);
+          total+=text.split(/\r?\n/).filter(l=>l.trim()).length;
+        }
+      }
+      return {fileCount:expanded.length,total};
+    }
+
     // ==== 拖拽设置 ====
     function setupDropzone(dropId,inputId){
       const drop=document.getElementById(dropId);
@@ -1056,14 +1094,23 @@ function safeFileName(name){
       drop.addEventListener('click',()=>input.click());
       drop.addEventListener('dragover',e=>{e.preventDefault();drop.classList.add('dragover');});
       drop.addEventListener('dragleave',()=>drop.classList.remove('dragover'));
+      async function showUploaded(){
+        const files=[...input.files];
+        if(files.length===0) return;
+        drop.textContent=`已上传：${files.map(f=>f.name).join('，')}（正在统计数据...）`;
+        try{
+          const {fileCount,total}=await countFilesData(files);
+          drop.textContent=`已上传：${files.map(f=>f.name).join('，')}｜共 ${fileCount} 个文件，${total} 条数据`;
+        }catch(err){
+          drop.textContent=`已上传：${files.map(f=>f.name).join('，')}｜统计失败：${err.message}`;
+        }
+      }
       drop.addEventListener('drop',e=>{
         e.preventDefault();drop.classList.remove('dragover');
         input.files=e.dataTransfer.files;
-        drop.textContent=`已上传：${[...input.files].map(f=>f.name).join('，')}`;
+        showUploaded();
       });
-      input.addEventListener('change',()=>{
-        if(input.files.length>0) drop.textContent=`已上传：${[...input.files].map(f=>f.name).join('，')}`;
-      });
+      input.addEventListener('change',showUploaded);
     }
     setupDropzone('dropA','fileA');
     setupDropzone('dropB','fileB');
@@ -1077,9 +1124,14 @@ function safeFileName(name){
       document.getElementById('summary').textContent='正在自动识别文件类型并匹配...';
       document.getElementById('matchedBox').value='';document.getElementById('unmatchedBox').value='';
       const matchType=document.getElementById('matchType').value;
-      const filesA=[...document.getElementById('fileA').files];
-      const filesB=[...document.getElementById('fileB').files];
-      if(filesA.length===0||filesB.length===0){alert('请先上传文件A和文件B');return;}
+      const rawFilesA=[...document.getElementById('fileA').files];
+      const rawFilesB=[...document.getElementById('fileB').files];
+      if(rawFilesA.length===0||rawFilesB.length===0){alert('请先上传文件A和文件B');return;}
+      let filesA,filesB;
+      try{
+        filesA=await expandZipFiles(rawFilesA);
+        filesB=await expandZipFiles(rawFilesB);
+      }catch(err){alert('ZIP 解压失败：'+err.message);document.getElementById('summary').textContent='ZIP 解压失败：'+err.message;return;}
       if(!(await chargeCredits('match'))) return;
 
 
@@ -1099,7 +1151,7 @@ if (isTableFile || !isPhoneFile) {
   await matchMode_FileVsFile(filesA, filesB, matchType);
 }
 
-      await archiveOperation('通用匹配 - '+new Date().toLocaleString(),[...filesA,...filesB],[
+      await archiveOperation('通用匹配 - '+new Date().toLocaleString(),[...rawFilesA,...rawFilesB],[
         {name:'匹配结果.txt',content:matchedLines.join('\n')},
         {name:'未匹配数据.txt',content:unmatchedLines.join('\n')}
       ]);
