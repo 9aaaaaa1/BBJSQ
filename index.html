@@ -639,6 +639,9 @@ div[style*="overflow-x:auto"]{
         <label style="font-size:14px">每条附加
           <input id="costExtra" type="number" step="0.01" min="0" placeholder="附加" style="width:80px;padding:8px;border:1px solid #d9e2ef;border-radius:8px">
         </label>
+        <label style="font-size:14px">售价
+          <input id="salePrice" type="number" step="0.01" min="0" placeholder="售价" style="width:80px;padding:8px;border:1px solid #d9e2ef;border-radius:8px">
+        </label>
       </span>
 
       <button
@@ -1153,7 +1156,13 @@ function safeFileName(name){
       if(!(remain>0) || !(per>=0) || !(div>0) || !(extra>=0)) return '；成本计算：剩余条数为0，无法计算';
       const step1=bTotal*per/remain;
       const cost=step1/div+extra;
-      return `；成本计算：${bTotal}×${per}÷(${bTotal}-${matched})=${step1.toFixed(5)}，÷${div}=${(step1/div).toFixed(5)}，+${extra}=${cost.toFixed(5)}`;
+      let text=`；成本计算：${bTotal}×${per}÷(${bTotal}-${matched})=${step1.toFixed(5)}，÷${div}=${(step1/div).toFixed(5)}，+${extra}=${cost.toFixed(5)}`;
+      const sale=parseFloat(document.getElementById('salePrice')?.value);
+      if(sale>=0){
+        const unitProfit=sale-cost;
+        text+=`；利润计算：售价${sale}-成本${cost.toFixed(5)}=${unitProfit.toFixed(5)}，×剩余${remain}条=总利润${(unitProfit*remain).toFixed(2)}`;
+      }
+      return text;
     }
 
     // ==== 通用匹配逻辑 ====
