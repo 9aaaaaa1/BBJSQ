@@ -565,7 +565,7 @@ div[style*="overflow-x:auto"]{
       <button id="profitDeleteRangeBtn" class="btn small-btn" type="button" style="background:#b42318">删除该时间段利润</button>
       <button id="profitClearFilterBtn" class="btn small-btn" type="button">查看全部</button>
     </div>
-    <p id="profitTotal" style="font-weight:bold"></p>
+    <div id="profitTotal" style="font-weight:bold;font-size:18px;background:#eef6ff;border:1px solid #cfe3ff;border-radius:10px;padding:12px;margin:10px 0"></div>
     <div style="overflow-x:auto"><table class="admin-table"><thead><tr><th>日期</th><th>B总条数</th><th>匹配</th><th>剩余</th><th>单价</th><th>成本</th><th>售价</th><th>总利润</th><th>操作</th></tr></thead><tbody id="profitRows"><tr><td colspan="9">暂无记录</td></tr></tbody></table></div>
   </div>
 
@@ -1218,8 +1218,10 @@ function safeFileName(name){
       const list=all.filter(r=>profitInRange(r,start,end));
       const body=document.getElementById('profitRows');
       const total=list.reduce((sum,r)=>sum+Number(r.total_profit||0),0);
+      const grandTotal=all.reduce((sum,r)=>sum+Number(r.total_profit||0),0);
       document.getElementById('profitTotal').textContent=
-        (start||end?`该时间段共 ${list.length} 笔，总利润 ${total.toFixed(2)}`:`全部共 ${list.length} 笔，总利润 ${total.toFixed(2)}`);
+        (start||end?`该时间段合计：${list.length} 笔，总利润 ${total.toFixed(2)}　｜　全部日期合计：${all.length} 笔，总利润 ${grandTotal.toFixed(2)}`
+                  :`全部日期合计：${all.length} 笔，总利润 ${grandTotal.toFixed(2)}`);
       body.innerHTML='';
       if(!list.length){body.innerHTML='<tr><td colspan="9">暂无记录</td></tr>';return;}
       list.forEach(r=>{
@@ -1236,6 +1238,11 @@ function safeFileName(name){
         });
         td.appendChild(del);tr.appendChild(td);body.appendChild(tr);
       });
+      const foot=document.createElement('tr');
+      foot.style.fontWeight='bold';foot.style.background='#eef6ff';
+      const cells=[(start||end?'该时间段合计':'全部合计'),'','',list.reduce((n,r)=>n+Number(r.remain||0),0),'','','',total.toFixed(2),''];
+      cells.forEach(v=>{const td=document.createElement('td');td.textContent=v;foot.appendChild(td);});
+      body.appendChild(foot);
     }
     document.getElementById('profitToggle').addEventListener('click',()=>{
       const panel=document.getElementById('profitPanel');
