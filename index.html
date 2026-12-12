@@ -566,7 +566,7 @@ div[style*="overflow-x:auto"]{
       <button id="profitClearFilterBtn" class="btn small-btn" type="button">查看全部</button>
     </div>
     <div id="profitTotal" style="font-weight:bold;font-size:18px;background:#eef6ff;border:1px solid #cfe3ff;border-radius:10px;padding:12px;margin:10px 0"></div>
-    <div style="overflow-x:auto"><table class="admin-table"><thead><tr><th>日期</th><th>B总条数</th><th>匹配</th><th>剩余</th><th>单价</th><th>成本</th><th>售价</th><th>总利润</th><th>操作</th></tr></thead><tbody id="profitRows"><tr><td colspan="9">暂无记录</td></tr></tbody></table></div>
+    <div style="overflow-x:auto"><table class="admin-table"><thead><tr><th>日期</th><th>B总条数</th><th>匹配</th><th>剩余</th><th>B单条成本（元）</th><th>成本</th><th>售价（U）</th><th>总利润</th><th>操作</th></tr></thead><tbody id="profitRows"><tr><td colspan="9">暂无记录</td></tr></tbody></table></div>
   </div>
 
   <div class="tabs">
@@ -648,8 +648,8 @@ div[style*="overflow-x:auto"]{
         <input id="costToggle" type="checkbox" style="width:18px;height:18px">是否计算成本
       </label>
       <span id="costInputs" class="hidden">
-        <label style="font-size:14px">B单条单价
-          <input id="costPerB" type="number" step="0.01" min="0" placeholder="单价" style="width:80px;padding:8px;border:1px solid #d9e2ef;border-radius:8px">
+        <label style="font-size:14px">B单条成本（元）
+          <input id="costPerB" type="number" step="0.01" min="0" placeholder="元" style="width:80px;padding:8px;border:1px solid #d9e2ef;border-radius:8px">
         </label>
         <label style="font-size:14px">汇率
           <input id="costDivisor" type="number" step="0.1" min="0" placeholder="汇率" style="width:80px;padding:8px;border:1px solid #d9e2ef;border-radius:8px">
@@ -657,8 +657,8 @@ div[style*="overflow-x:auto"]{
         <label style="font-size:14px">每条附加
           <input id="costExtra" type="number" step="0.01" min="0" placeholder="附加" style="width:80px;padding:8px;border:1px solid #d9e2ef;border-radius:8px">
         </label>
-        <label style="font-size:14px">售价
-          <input id="salePrice" type="number" step="0.01" min="0" placeholder="售价" style="width:80px;padding:8px;border:1px solid #d9e2ef;border-radius:8px">
+        <label style="font-size:14px">售价（U）
+          <input id="salePrice" type="number" step="0.01" min="0" placeholder="U" style="width:80px;padding:8px;border:1px solid #d9e2ef;border-radius:8px">
         </label>
       </span>
 
@@ -1179,7 +1179,7 @@ function safeFileName(name){
       const sale=parseFloat(document.getElementById('salePrice')?.value);
       if(sale>=0){
         const unitProfit=sale-cost;
-        text+=`；利润计算：售价${sale}-成本${cost.toFixed(5)}=${unitProfit.toFixed(5)}，×剩余${remain}条=总利润${(unitProfit*remain).toFixed(2)}`;
+        text+=`；利润计算：售价${sale}U-成本${cost.toFixed(5)}=${unitProfit.toFixed(5)}，×剩余${remain}条=总利润${(unitProfit*remain).toFixed(2)}`;
         window.lastProfitRecord={date:new Date().toISOString(),bTotal,matched,remain,per,div,extra,cost,sale,totalProfit:unitProfit*remain};
         const btn=document.getElementById('addProfitBtn');
         if(btn){btn.classList.remove('hidden');btn.disabled=false;btn.textContent='添加到历史利润';}
